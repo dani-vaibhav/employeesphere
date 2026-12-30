@@ -1,0 +1,62 @@
+name: employeesphere
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: employeesphere-postgres
+    environment:
+      POSTGRES_USER: employee
+      POSTGRES_PASSWORD: employee
+      POSTGRES_DB: employee
+    ports:
+      - "25434:5432"
+    volumes:
+      - employeesphere-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U employee -d employee"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - employeesphere
+
+  keycloak:
+    build:
+      context: .
+      dockerfile: Dockerfile.keycloak
+    container_name: employeesphere-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8080
+    ports:
+      - "18088:8080"
+    networks:
+      - employeesphere
+
+  api:
+    build: .
+    container_name: employeesphere-api
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/employee
+      SPRING_DATASOURCE_USERNAME: employee
+      SPRING_DATASOURCE_PASSWORD: employee
+      JWK_SET_URI: http://keycloak:8080/realms/employeesphere/protocol/openid-connect/certs
+    ports:
+      - "18082:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    networks:
+      - employeesphere
+
+networks:
+  employeesphere:
+    name: employeesphere-net
+
+volumes:
+  employeesphere-pg:
+    name: employeesphere-pg
